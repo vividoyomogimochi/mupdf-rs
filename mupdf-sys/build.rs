@@ -251,6 +251,22 @@ fn generate_bindings(target: &Target, path: &Path, sysroot: Option<String>) -> R
         .generate()?
         .write_to_file(path)?;
 
+    // MSVC's stddef.h does not define max_align_t (a known Microsoft issue),
+    // so bindgen may not generate a binding for it. If missing, append a
+    // fallback definition to the generated bindings.
+    let bindings = std::fs::read_to_string(path)?;
+    if !bindings.contains("max_align_t") {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(path)?;
+        writeln!(f)?;
+        writeln!(f, "// Fallback: max_align_t not found in system headers (MSVC)")?;
+        writeln!(f, "#[repr(C, align(16))]")?;
+        writeln!(f, "#[derive(Debug, Copy, Clone)]")?;
+        writeln!(f, "pub struct max_align_t {{")?;
+        writeln!(f, "    pub _opaque: [u8; 16usize],")?;
+        writeln!(f, "}}")?;
+    }
+
     Ok(())
 }
 
